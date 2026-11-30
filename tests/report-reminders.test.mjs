@@ -95,7 +95,7 @@ describe('report reminder cadence', () => {
   });
 });
 
-describe('operator reminder email filter lifts Eric only for reminders', () => {
+describe('operator reminder email filter routes Eric to work email only', () => {
   const saved = {};
 
   beforeEach(() => {
@@ -118,15 +118,15 @@ describe('operator reminder email filter lifts Eric only for reminders', () => {
     assert.deepEqual(filtered, [normalizeEmail(JONATHAN)]);
   });
 
-  it('allows Eric on operator reminder path even with Jonathan-only allowlist', () => {
+  it('sends Eric reminders to his work email (not gmail) even with Jonathan-only allowlist', () => {
     process.env.ALERT_EMAIL_ALLOWLIST = JONATHAN;
     const filtered = filterOperatorReminderEmails([ERIC]);
-    assert.deepEqual(filtered, [normalizeEmail(ERIC)]);
+    assert.deepEqual(filtered, ['eric@vanguardsvc.com']);
   });
 
   it('still respects env email blocklist on operator reminders', () => {
     process.env.ALERT_EMAIL_BLOCKLIST = 'temp@example.com';
     const filtered = filterOperatorReminderEmails([ERIC, 'temp@example.com']);
-    assert.deepEqual(filtered, [normalizeEmail(ERIC)]);
+    assert.deepEqual(filtered, ['eric@vanguardsvc.com']);
   });
 });

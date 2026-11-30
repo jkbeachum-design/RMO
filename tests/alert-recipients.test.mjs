@@ -8,11 +8,14 @@ const {
   filterAlertEmails,
   filterAlertPhones,
   filterAlertRecipients,
+  filterOperatorReminderEmails,
+  resolveNotificationEmail,
   normalizeEmail
 } = require('../src/alertRecipients.js');
 
 const ERIC = 'ERICJ379@gmail.com';
 const JONATHAN = 'jbeachum@buildmyoffice.com';
+const ERIC_WORK = 'eric@vanguardsvc.com';
 
 describe('alert recipient allowlist/blocklist', () => {
   const saved = {};
@@ -54,10 +57,43 @@ describe('alert recipient allowlist/blocklist', () => {
     assert.ok(!filtered.some((e) => e.includes('eric')));
   });
 
-  it('blocks Eric even when allowlist is unset (hard-coded pilot safety)', () => {
+  it('never emails Eric gmail; redirects to his work address when allowlist is unset', () => {
     const filtered = filterAlertEmails([ERIC, JONATHAN, 'Someone@Example.com']);
-    assert.deepEqual(filtered.sort(), [normalizeEmail(JONATHAN), 'someone@example.com'].sort());
+    assert.deepEqual(
+      filtered.sort(),
+      [normalizeEmail(JONATHAN), 'someone@example.com', ERIC_WORK].sort()
+    );
     assert.ok(!filtered.includes(normalizeEmail(ERIC)));
+  });
+
+  it('resolves Eric gmail to work email (any case)', () => {
+    assert.equal(resolveNotificationEmail('ERICJ379@GMAIL.com'), ERIC_WORK);
+    assert.equal(resolveNotificationEmail(ERIC_WORK), ERIC_WORK);
+    assert.equal(resolveNotificationEmail(''), '');
+  });
+
+  it('operator reminders go to Eric work email once, never gmail', () => {
+    process.env.ALERT_EMAIL_ALLOWLIST = JONATHAN;
+    assert.deepEqual(filterOperatorReminderEmails(ERIC), [ERIC_WORK]);
+    assert.deepEqual(filterOperatorReminderEmails([ERIC, ERIC_WORK]), [ERIC_WORK]);
+    assert.deepEqual(filterOperatorReminderEmails(ERIC_WORK), [ERIC_WORK]);
+  });
+
+  it('operator reminders still block gmail if redirect target is blocked', () => {
+    process.env.ALERT_EMAIL_BLOCKLIST = ERIC_WORK;
+    assert.deepEqual(filterOperatorReminderEmails([ERIC, ERIC_WORK]), []);
+  });
+
+  it('env ALERT_EMAIL_REDIRECTS adds overrides', () => {
+    const env = { ALERT_EMAIL_REDIRECTS: 'A@x.com=b@y.com' };
+    assert.equal(resolveNotificationEmail('a@X.com', env), 'b@y.com');
+  });
+
+  it('Eric work email passes RMO alert filter only when allowlisted', () => {
+    process.env.ALERT_EMAIL_ALLOWLIST = JONATHAN;
+    assert.deepEqual(filterAlertEmails([ERIC, ERIC_WORK]), []);
+    process.env.ALERT_EMAIL_ALLOWLIST = `${JONATHAN},${ERIC_WORK}`;
+    assert.deepEqual(filterAlertEmails([ERIC, ERIC_WORK]), [ERIC_WORK]);
   });
 
   it('is case-insensitive for Eric block and allowlist match', () => {
@@ -67,7 +103,7 @@ describe('alert recipient allowlist/blocklist', () => {
   });
 
   it('merges env email blocklist with hard-coded Eric', () => {
-    process.env.ALERT_EMAIL_BLOCKLIST = 'temp@example.com';
+    process.env.ALERT_EMAIL_BLOCKLIST = `temp@example.com,${ERIC_WORK}`;
     const filtered = filterAlertEmails([ERIC, JONATHAN, 'temp@example.com']);
     assert.deepEqual(filtered, [normalizeEmail(JONATHAN)]);
   });

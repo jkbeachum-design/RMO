@@ -15,6 +15,17 @@
 const DEFAULT_ALERT_EMAIL_BLOCKLIST = Object.freeze(['ericj379@gmail.com']);
 
 /**
+ * Notification address overrides (login email -> where notifications go).
+ * Eric (Vanguard #1160775) logs in with either address; every RMO email goes
+ * to his work address only (approved by Jonathan 2026-11-30).
+ * Env ALERT_EMAIL_REDIRECTS ("from=to,from2=to2") adds more.
+ * @type {Readonly<Record<string, string>>}
+ */
+const DEFAULT_ALERT_EMAIL_REDIRECTS = Object.freeze({
+  'ericj379@gmail.com': 'eric@vanguardsvc.com'
+});
+
+/**
  * @param {string | undefined | null} value
  * @returns {string[]}
  */
@@ -44,6 +55,31 @@ function normalizePhone(phone) {
   return String(phone || '')
     .trim()
     .replace(/[^\d+]/g, '');
+}
+
+/**
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {Map<string, string>}
+ */
+function emailRedirects(env = process.env) {
+  const map = new Map(Object.entries(DEFAULT_ALERT_EMAIL_REDIRECTS));
+  for (const pair of parseCsvEnv(env.ALERT_EMAIL_REDIRECTS)) {
+    const [from, to] = pair.split('=').map(normalizeEmail);
+    if (from && to) map.set(from, to);
+  }
+  return map;
+}
+
+/**
+ * Resolve the address notifications should go to for a stored/login email.
+ * @param {string} email
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string} normalized email ('' when empty)
+ */
+function resolveNotificationEmail(email, env = process.env) {
+  const e = normalizeEmail(email);
+  if (!e) return '';
+  return emailRedirects(env).get(e) || e;
 }
 
 /**
@@ -104,7 +140,7 @@ function filterAlertEmails(emails, env = process.env) {
   const seen = new Set();
 
   for (const item of raw) {
-    const email = normalizeEmail(item);
+    const email = resolveNotificationEmail(item, env);
     if (!email || seen.has(email)) continue;
     seen.add(email);
 
@@ -124,7 +160,8 @@ function filterAlertEmails(emails, env = process.env) {
 
 /**
  * Operator required-report reminder emails only.
- * Lifts hard-coded Eric block + skips RMO allowlist. Env blocklist still applies.
+ * Skips the RMO allowlist. Redirects (Eric gmail -> work) apply first; the
+ * hard-coded + env blocklists still apply, so ericj379@gmail.com never gets mail.
  *
  * @param {Iterable<string> | string | null | undefined} emails
  * @param {NodeJS.ProcessEnv} [env]
@@ -140,15 +177,16 @@ function filterOperatorReminderEmails(emails, env = process.env) {
         : [...emails];
 
   const envBlock = new Set(parseCsvEnv(env.ALERT_EMAIL_BLOCKLIST).map(normalizeEmail));
+  for (const e of DEFAULT_ALERT_EMAIL_BLOCKLIST) envBlock.add(normalizeEmail(e));
   const out = [];
   const seen = new Set();
 
   for (const item of raw) {
-    const email = normalizeEmail(item);
+    const email = resolveNotificationEmail(item, env);
     if (!email || seen.has(email)) continue;
     seen.add(email);
     if (envBlock.has(email)) {
-      console.log(`OPERATOR reminder blocked: ${email} (env blocklist)`);
+      console.log(`OPERATOR reminder blocked: ${email} (blocklist)`);
       continue;
     }
     out.push(email);
@@ -215,6 +253,8 @@ function filterAlertRecipients(contacts, env = process.env) {
 
 module.exports = {
   DEFAULT_ALERT_EMAIL_BLOCKLIST,
+  DEFAULT_ALERT_EMAIL_REDIRECTS,
+  resolveNotificationEmail,
   parseCsvEnv,
   normalizeEmail,
   normalizePhone,

@@ -5,6 +5,10 @@
 
 import { getSupabaseAdmin } from './supabase';
 import { filterOperatorReminderEmails } from './alertRecipients';
+import { collapseOperatorMembers } from './operatorContacts';
+
+export { collapseOperatorMembers } from './operatorContacts';
+export type { OperatorMemberRow } from './operatorContacts';
 import {
   buildReminderEmailPush,
   buildRemindersOffPush,
@@ -123,30 +127,7 @@ export async function evaluateLicenseDues(input: {
     .eq('license_id', input.licenseId)
     .in('role', ['OPERATOR', 'FOREMAN', 'PM', 'RMO', 'ADMIN']);
 
-  // The RMO/admin supervises; they are never required to file reports, even if
-  // they also hold an OPERATOR row on the license.
-  const supervisorIds = new Set(
-    (members || [])
-      .filter((m) => m.role === 'RMO' || m.role === 'ADMIN')
-      .map((m) => m.user_id as string)
-  );
-
-  const operatorsMap = new Map<string, { id: string; name: string; email: string }>();
-  for (const row of members || []) {
-    const u = (Array.isArray(row.users) ? row.users[0] : row.users) as {
-      id?: string;
-      user_name?: string;
-      user_email?: string;
-    } | null;
-    if (!u?.id || operatorsMap.has(u.id) || supervisorIds.has(u.id)) continue;
-    if (row.role === 'RMO' || row.role === 'ADMIN') continue;
-    operatorsMap.set(u.id, {
-      id: u.id,
-      name: (u.user_name || u.user_email || 'Operator').trim(),
-      email: (u.user_email || '').trim()
-    });
-  }
-  const operators = Array.from(operatorsMap.values());
+  const { operators, aliasIdsByOperator } = collapseOperatorMembers(members || []);
 
   const dues: DueItem[] = [];
   const cadenceDates = listCadenceDueDates(
@@ -216,7 +197,7 @@ export async function evaluateLicenseDues(input: {
   const reportYmdsByUser = new Map<string, string[]>();
   for (const op of operators) {
     const fromActivity = (submitted || [])
-      .filter((s) => s.user_id === op.id)
+      .filter((s) => (aliasIdsByOperator.get(op.id) || new Set([op.id])).has(s.user_id as string))
       .map((s) => pacificYmd(new Date(s.created_at)));
     const nameLower = op.name.toLowerCase();
     const fromLogs = (logs || [])
@@ -229,7 +210,8 @@ export async function evaluateLicenseDues(input: {
         return n && n === nameLower;
       })
       .map((l) => pacificYmd(new Date(l.created_at)));
-    reportYmdsByUser.set(op.id, Array.from(new Set([...fromActivity, ...fromLogs])).sort());
+    const merged = Array.from(new Set([...fromActivity, ...fromLogs])).sort();
+    Array.from(aliasIdsByOperator.get(op.id) || [op.id]).forEach((id) => reportYmdsByUser.set(id, merged));
   }
 
   return { operators, dues, reportYmdsByUser, licenseReportYmds };

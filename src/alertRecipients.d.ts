@@ -3,6 +3,13 @@
  */
 export const DEFAULT_ALERT_EMAIL_BLOCKLIST: readonly string[];
 
+export const DEFAULT_ALERT_EMAIL_REDIRECTS: Readonly<Record<string, string>>;
+export function resolveNotificationEmail(email: string, env?: NodeJS.ProcessEnv): string;
+export function filterOperatorReminderEmails(
+  emails: Iterable<string> | string | null | undefined,
+  env?: NodeJS.ProcessEnv
+): string[];
+
 export function parseCsvEnv(value: string | undefined | null): string[];
 export function normalizeEmail(email: string): string;
 export function normalizePhone(phone: string): string;
