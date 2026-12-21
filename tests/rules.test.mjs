@@ -20,6 +20,8 @@ describe('configurable rules + low involvement', () => {
     assert.equal(isLowInvolvement(null, 14, now), true);
     assert.equal(isLowInvolvement('2026-09-10T00:00:00Z', 14, now), false);
     assert.equal(isLowInvolvement('2026-08-01T00:00:00Z', 14, now), true);
+    // Partial day after UTC midnight must not round up (7.5h elapsed → still 7 calendar days).
     assert.equal(daysSince('2026-09-05T00:00:00Z', now), 7);
+    assert.equal(daysSince('2026-09-12T00:00:00Z', now), 0);
   });
 });

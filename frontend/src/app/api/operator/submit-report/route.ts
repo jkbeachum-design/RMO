@@ -3,20 +3,12 @@ import { getSession, refreshSessionMemberships } from '@/lib/auth';
 import { resolveAccessibleLicense } from '@/lib/access';
 import { redactBackendResponseForOperator } from '@/lib/operatorRedaction';
 import { notifyRmosOfReport } from '@/lib/rmoAlerts';
-
-function backendHeaders(): Record<string, string> {
-  const secret = process.env.RETELL_WEBHOOK_SECRET || process.env.RETELL_API_KEY || '';
-  const headers: Record<string, string> = {};
-  if (secret) {
-    headers.Authorization = `Bearer ${secret}`;
-    headers['x-retell-signature'] = secret;
-  }
-  return headers;
-}
+import { backendAuthHeaders, getBackendBaseUrl, getBackendProxySecret } from '@/lib/backendProxy';
 
 /**
  * Authenticated multipart proxy → Express POST /api/submit-report
  * Enforces operator session + license membership before forwarding.
+ * Shared secret stays server-side (never in browser bundles).
  */
 export async function POST(req: Request) {
   const session = getSession();
@@ -39,14 +31,20 @@ export async function POST(req: Request) {
     formData.set('operatorName', live.name);
   }
 
-  const backend = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL;
+  const backend = getBackendBaseUrl();
   if (!backend) {
     return NextResponse.json({ error: 'BACKEND_URL not configured' }, { status: 503 });
   }
+  if (!getBackendProxySecret()) {
+    return NextResponse.json(
+      { error: 'RETELL_WEBHOOK_SECRET not configured on frontend' },
+      { status: 503 }
+    );
+  }
 
-  const res = await fetch(`${backend.replace(/\/$/, '')}/api/submit-report`, {
+  const res = await fetch(`${backend}/api/submit-report`, {
     method: 'POST',
-    headers: backendHeaders(),
+    headers: backendAuthHeaders(),
     body: formData
   });
 

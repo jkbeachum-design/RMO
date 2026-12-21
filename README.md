@@ -20,6 +20,8 @@ Compliance automation for California RMOs: Retell voice check-ins → Claude ext
 | `docs/ROLES.md` | Roles matrix + company onboarding |
 | `docs/RETELL.md` | Retell webhook + publish deprecation notes |
 | `docs/OFFLINE_PWA.md` | Operator install + airplane-mode dogfood |
+| `docs/PROJECT_STATUS.md` | Feature inventory + current status (own-use) |
+| `DEPLOY.md` | Vercel env names, deploy steps, post-deploy checks |
 | `vercel.json` | Backend Vercel config |
 
 ## Backend
@@ -55,12 +57,15 @@ Backend `.env`: `SUPABASE_URL`, `SUPABASE_KEY` (service_role), `ANTHROPIC_API_KE
 Frontend `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_KEY`, `SESSION_SECRET`, `BACKEND_URL`, `RETELL_WEBHOOK_SECRET`  
 (`PILOT_PASSWORD` is deprecated — do not set.)
 
+Operator submit/edit uses a **server-side** Next.js proxy with the operator session; the shared secret is never exposed in browser code. Full production checklist: [DEPLOY.md](DEPLOY.md). Status snapshot: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
+
 ## Tests
 
 ```bash
 npm test
+cd frontend && npm test   # tsc --noEmit
 ```
 
 ## Database
 
-Apply `supabase/migrations/001_auth_company_isolation.sql` before multi-user production.
+Migrations `001`–`015` are the live baseline. See `supabase/migrations/` and [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).

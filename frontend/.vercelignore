@@ -1,0 +1,10 @@
+# Keep local env files out of Vercel uploads (Next.js project).
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.local
+node_modules
+.next
+.DS_Store
+*.log
