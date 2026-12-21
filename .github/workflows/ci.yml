@@ -17,7 +17,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          # Tests import .ts via --experimental-strip-types (Node 22+); Supabase
+          # client packages also declare engines.node >=22.
+          node-version: '22'
           cache: npm
           cache-dependency-path: |
             package-lock.json
