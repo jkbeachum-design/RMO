@@ -51,16 +51,19 @@ export function mergeComplianceSettings(
   return { ...DEFAULT_COMPLIANCE_SETTINGS, ...(partial || {}) };
 }
 
-/** Days since an ISO timestamp (calendar days, Pacific-agnostic UTC day math). */
+/**
+ * Whole UTC calendar days between two timestamps.
+ * Partial days do not count: same UTC date → 0; Sep 5 00:00Z → Sep 12 12:00Z → 7.
+ * Uses UTC midnights so results are timezone-stable (local setHours was wrong in PT).
+ */
 export function daysSince(iso: string | null | undefined, now: Date = new Date()): number | null {
   if (!iso) return null;
   const then = new Date(iso);
   if (Number.isNaN(then.getTime())) return null;
-  const a = new Date(then);
-  const b = new Date(now);
-  a.setHours(0, 0, 0, 0);
-  b.setHours(0, 0, 0, 0);
-  return Math.round((b.getTime() - a.getTime()) / (24 * 60 * 60 * 1000));
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const a = Date.UTC(then.getUTCFullYear(), then.getUTCMonth(), then.getUTCDate());
+  const b = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Math.floor((b - a) / msPerDay);
 }
 
 export function isLowInvolvement(

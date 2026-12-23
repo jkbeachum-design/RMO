@@ -1,8 +1,14 @@
 node_modules/
 frontend/node_modules/
 frontend/.next/
+# Env files (including deployment-bundle copies under src/)
 .env
-.env.local
+.env.*
+!.env.example
+!**/.env.example
+src/.env
+**/.env
+**/.env.local
 frontend/.env.local
 .vercel
 frontend/.vercel

@@ -1,0 +1,12 @@
+# Keep local / bundle env files out of Vercel uploads (root Express project).
+.env
+.env.*
+!.env.example
+src/.env
+**/.env
+**/.env.local
+node_modules
+frontend
+.git
+.DS_Store
+*.log

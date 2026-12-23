@@ -3,16 +3,7 @@ import { getSession, refreshSessionMemberships } from '@/lib/auth';
 import { assertLogAccess } from '@/lib/access';
 import { getSupabaseAdmin } from '@/lib/supabase';
 import { redactBackendResponseForOperator } from '@/lib/operatorRedaction';
-
-function backendHeaders(): Record<string, string> {
-  const secret = process.env.RETELL_WEBHOOK_SECRET || process.env.RETELL_API_KEY || '';
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (secret) {
-    headers.Authorization = `Bearer ${secret}`;
-    headers['x-retell-signature'] = secret;
-  }
-  return headers;
-}
+import { backendAuthHeaders, getBackendBaseUrl, getBackendProxySecret } from '@/lib/backendProxy';
 
 /** Operator correction proxy — membership-checked, then trusted backend PATCH. */
 export async function PATCH(
@@ -30,9 +21,15 @@ export async function PATCH(
     return NextResponse.json({ error: 'Log not found or access denied' }, { status: 404 });
   }
 
-  const backend = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL;
+  const backend = getBackendBaseUrl();
   if (!backend) {
     return NextResponse.json({ error: 'BACKEND_URL not configured' }, { status: 503 });
+  }
+  if (!getBackendProxySecret()) {
+    return NextResponse.json(
+      { error: 'RETELL_WEBHOOK_SECRET not configured on frontend' },
+      { status: 503 }
+    );
   }
 
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -50,14 +47,11 @@ export async function PATCH(
     if (prevSummary) ed.audit_summary = prevSummary;
     body.extracted_data = ed;
   }
-  const res = await fetch(
-    `${backend.replace(/\/$/, '')}/api/compliance-logs/${params.id}`,
-    {
-      method: 'PATCH',
-      headers: backendHeaders(),
-      body: JSON.stringify(body)
-    }
-  );
+  const res = await fetch(`${backend}/api/compliance-logs/${params.id}`, {
+    method: 'PATCH',
+    headers: backendAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body)
+  });
 
   const text = await res.text();
   let parsed: unknown = text;
