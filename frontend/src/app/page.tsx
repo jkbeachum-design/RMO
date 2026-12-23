@@ -253,7 +253,7 @@ function LoginForm() {
           Text a one-time code to your phone. Stays signed in on this device for about six months.
         </p>
 
-        <div className="mt-6 flex gap-2 text-xs">
+        <div className="mt-6 flex gap-2 text-sm">
           {(
             [
               ['phone', 'Phone'],
@@ -265,7 +265,7 @@ function LoginForm() {
               key={id}
               type="button"
               onClick={() => switchMode(id)}
-              className={`rounded px-3 py-1.5 ${
+              className={`min-h-[44px] flex-1 rounded px-3 py-2.5 ${
                 mode === id
                   ? 'bg-teal-500/20 text-teal-100 ring-1 ring-teal-400/40'
                   : 'text-teal-200/60 hover:text-teal-100'

@@ -22,11 +22,14 @@ export async function checkAuthRateLimit(opts: {
 
   if (error) {
     console.error('[auth rate limit] count failed', error.message);
-    // Fail open only if the table is missing (migration not applied yet).
-    if (/does not exist|relation/i.test(error.message)) {
+    // Fail open when migration 016 is not applied yet (missing table / schema cache).
+    if (
+      /does not exist|relation|schema cache|could not find the table/i.test(error.message)
+    ) {
       return { allowed: true, remaining: max };
     }
-    return { allowed: false, remaining: 0 };
+    // Prefer allowing login over a hard lock when Supabase is briefly unhappy.
+    return { allowed: true, remaining: max };
   }
 
   if ((count || 0) >= max) {
