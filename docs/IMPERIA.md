@@ -17,12 +17,16 @@ RMO Compliance is multi-company via `licenses` + `user_licenses`. Beachum (`#836
 - **RMO review:** timestamped **Mark reviewed** plus optional instructions on each report.
 - **Not built:** separate Job Start notices, weekly roll-ups, or hard-coded “two missed Fridays” alerts. Missed-report reminders follow whatever cadence is configured for that company.
 
-## What migration `016` adds
+## What migrations add
 
+**`016`**
 - Imperia license row + Jonathan’s RMO (and OPERATOR) membership  
 - Firm portfolio association for Imperia  
-- Default `compliance_settings` with **reminders off**, `report_cadence='biweekly'`  
+- Default `compliance_settings` with **reminders off**, `report_cadence='biweekly'`, anchor = current date (so turning reminders on does not immediately show ~60 days overdue)  
 - `users.phone_e164`, `login_otp_codes`, `auth_request_log`, `user_sessions` for phone/email OTP + sign-out-everywhere  
+
+**`017`**
+- Drop `UNIQUE (user_id)` on `compliance_settings` so Jonathan can save Rules for Beachum, Vanguard, **and** Imperia  
 
 **Does not** create Imperia operator logins or change Eric/Vanguard memberships.
 
@@ -41,7 +45,7 @@ Users need `phone_e164` set (Account settings phone field syncs it) before phone
 
 1. **Who at Imperia gets logins?** (names + mobile + email) — invite from Team settings after migration  
 2. Whether to turn **reminders on** for Imperia (cadence already defaults to biweekly)  
-3. Apply migration `016` on Supabase before production use  
+3. Apply migrations `016` and `017` on Supabase before production use  
 4. Set frontend env: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `RESEND_API_KEY` (email OTP fallback)
 
 ## Reuse existing report flow
