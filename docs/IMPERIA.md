@@ -7,15 +7,22 @@
 
 ## What already existed
 
-RMO Compliance is multi-company via `licenses` + `user_licenses`. Beachum (`#836089`) and Vanguard (`#1160775`) were already isolated; Jonathan can hold RMO on multiple licenses and switch in the dashboard. Operator submit + one-tap **Mark reviewed** (with optional notes / timestamp) already exist and are reused — no parallel Job Start / Friday roll-up forms.
+RMO Compliance is multi-company via `licenses` + `user_licenses`. Beachum (`#836089`) and Vanguard (`#1160775`) were already isolated; Jonathan can hold RMO on multiple licenses and switch in the dashboard. Operator submit + one-tap **Mark reviewed** (with optional instructions / timestamp) already exist and are reused.
+
+## Reporting (legal research — final)
+
+- **Default cadence:** every two weeks — same as Vanguard. Still configurable per company (`weekly` / `biweekly` / `monthly`) under Settings → Rules.
+- **One biweekly report** (existing `/operator/submit-report`): lists every **active and newly signed** job with address, scope, contract price, start and finish dates, plus any **problems** (complaints, injuries, nonpayment, failed inspections).
+- **Per-job touch:** one-line note **or** photo (site visit / photo review) so each job shows at least one touch.
+- **RMO review:** timestamped **Mark reviewed** plus optional instructions on each report.
+- **Not built:** separate Job Start notices, weekly roll-ups, or hard-coded “two missed Fridays” alerts. Missed-report reminders follow whatever cadence is configured for that company.
 
 ## What migration `016` adds
 
 - Imperia license row + Jonathan’s RMO (and OPERATOR) membership  
 - Firm portfolio association for Imperia  
-- Default `compliance_settings` with **reminders off** until Jonathan picks a cadence  
+- Default `compliance_settings` with **reminders off**, `report_cadence='biweekly'`  
 - `users.phone_e164`, `login_otp_codes`, `auth_request_log`, `user_sessions` for phone/email OTP + sign-out-everywhere  
-- `report_cadence` may be `per_job` | `weekly` | `biweekly` | `monthly` (missed-report reminders follow whatever is configured — no hard-coded “two Fridays”)
 
 **Does not** create Imperia operator logins or change Eric/Vanguard memberships.
 
@@ -33,10 +40,10 @@ Users need `phone_e164` set (Account settings phone field syncs it) before phone
 ## Jonathan decisions still needed
 
 1. **Who at Imperia gets logins?** (names + mobile + email) — invite from Team settings after migration  
-2. **Report cadence** for Imperia (per job / weekly / biweekly / monthly) and whether reminders are on  
+2. Whether to turn **reminders on** for Imperia (cadence already defaults to biweekly)  
 3. Apply migration `016` on Supabase before production use  
 4. Set frontend env: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `RESEND_API_KEY` (email OTP fallback)
 
 ## Reuse existing report flow
 
-Operators use `/operator/submit-report` as today. Jonathan reviews on `/dashboard/[logId]` with **Mark reviewed**. Cadence/reminders are per-license under Settings → Rules.
+Operators use `/operator/submit-report`. Jonathan reviews on `/dashboard/[logId]` with **Mark reviewed**. Cadence/reminders are per-license under Settings → Rules.

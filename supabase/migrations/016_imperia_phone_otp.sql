@@ -166,7 +166,8 @@ REVOKE ALL ON TABLE public.user_sessions FROM authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.user_sessions TO service_role;
 
 -- ---------------------------------------------------------------------------
--- 6. Report cadence: allow per_job (reminders follow configured cadence only)
+-- 6. Report cadence: calendar cadences (biweekly default). per_job kept in CHECK
+-- for early seeds only; product UI no longer offers job-start / weekly roll-up.
 -- ---------------------------------------------------------------------------
 ALTER TABLE public.compliance_settings
   DROP CONSTRAINT IF EXISTS compliance_settings_report_cadence_check;
@@ -176,4 +177,4 @@ ALTER TABLE public.compliance_settings
   CHECK (report_cadence IN ('biweekly', 'weekly', 'monthly', 'per_job'));
 
 COMMENT ON COLUMN public.compliance_settings.report_cadence IS
-  'Report cadence: biweekly (default), weekly, monthly, or per_job (event-driven; no Friday schedule).';
+  'Report cadence: biweekly (default), weekly, or monthly. Missed reminders follow this cadence.';

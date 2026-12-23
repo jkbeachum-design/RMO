@@ -995,7 +995,8 @@ app.post('/api/submit-report', upload.any(), async (req, res) => {
       });
     }
 
-    const { operatorName, licenseId, projects, subcontractors, crewStatus, notes } = req.body;
+    const { operatorName, licenseId, projects, subcontractors, crewStatus, notes, problems } =
+      req.body;
 
     if (!operatorName || !licenseId) {
       return res.status(400).json({ error: 'operatorName and licenseId are required' });
@@ -1004,11 +1005,28 @@ app.post('/api/submit-report', upload.any(), async (req, res) => {
     let projectsRaw = [];
     let subcontractorsRaw = [];
     let crewStatusData = {};
+    let problemsData = {
+      complaints: false,
+      injuries: false,
+      nonpayment: false,
+      failed_inspections: false,
+      details: ''
+    };
 
     try {
       projectsRaw = JSON.parse(projects || '[]');
       subcontractorsRaw = JSON.parse(subcontractors || '[]');
       crewStatusData = JSON.parse(crewStatus || '{}');
+      if (problems) {
+        const parsed = typeof problems === 'string' ? JSON.parse(problems) : problems;
+        problemsData = {
+          complaints: Boolean(parsed?.complaints),
+          injuries: Boolean(parsed?.injuries),
+          nonpayment: Boolean(parsed?.nonpayment),
+          failed_inspections: Boolean(parsed?.failed_inspections),
+          details: String(parsed?.details || '').trim()
+        };
+      }
     } catch {
       return res.status(400).json({ error: 'Invalid JSON in form fields' });
     }
@@ -1028,6 +1046,7 @@ app.post('/api/submit-report', upload.any(), async (req, res) => {
     // Store object paths only (private bucket). UI opens via /api/files signed redirects.
     const fileUrls = { cois: [], permits: [], photos: [] };
     const coiBySubIndex = {};
+    const photoByProjectIndex = {};
 
     for (const file of files) {
       const safeName = String(file.originalname || 'upload').replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -1055,13 +1074,17 @@ app.post('/api/submit-report', upload.any(), async (req, res) => {
       } else if (/^coi_\d+$/.test(file.fieldname)) {
         const idx = Number(file.fieldname.split('_')[1]);
         coiBySubIndex[idx] = path;
+      } else if (/^photo_\d+$/.test(file.fieldname)) {
+        const idx = Number(file.fieldname.split('_')[1]);
+        photoByProjectIndex[idx] = path;
+        fileUrls.photos.push(path);
       }
     }
 
     const today = new Date().toISOString().split('T')[0];
     const projectsData = projectsRaw
       .filter((p) => p && (p.id || p.address || p.contractValue || p.contract_value))
-      .map((p) => {
+      .map((p, idx) => {
         const requestedStatus = String(p.status || '').toUpperCase();
         const closed = Boolean(p.closed || requestedStatus === 'COMPLETED');
         const onHold = requestedStatus === 'ON_HOLD';
@@ -1069,6 +1092,15 @@ app.post('/api/submit-report', upload.any(), async (req, res) => {
           p.end_date || p.endDate || (closed && !onHold ? today : null) || null;
         const startDate = p.start_date || p.startDate || null;
         const status = onHold ? 'ON_HOLD' : closed || endDate ? 'COMPLETED' : 'ACTIVE';
+        const touchNote = String(p.touchNote || p.touch_note || '').trim() || null;
+        const touchKind = String(p.touchKind || p.touch_kind || '').trim() || null;
+        const touchPhoto =
+          photoByProjectIndex[idx] ||
+          normalizeStoredFileRef(p.touch_photo || p.touchPhoto || null) ||
+          null;
+        if (touchPhoto && !fileUrls.photos.includes(touchPhoto)) {
+          fileUrls.photos.push(touchPhoto);
+        }
         return {
           id: p.id || null,
           address: p.address || null,
@@ -1090,7 +1122,10 @@ app.post('/api/submit-report', upload.any(), async (req, res) => {
           end_date: endDate,
           status,
           closed: status === 'COMPLETED',
-          subcontractors_mentioned: p.subcontractors_mentioned || []
+          subcontractors_mentioned: p.subcontractors_mentioned || [],
+          touch_note: touchNote,
+          touch_kind: touchKind,
+          touch_photo: touchPhoto
         };
       });
 
@@ -1140,6 +1175,7 @@ app.post('/api/submit-report', upload.any(), async (req, res) => {
       })),
       file_urls: fileUrls,
       notes: notes || null,
+      problems: problemsData,
       audit_summary: {
         total_projects: projectsData.length,
         total_subcontractors: subcontractorsData.length,

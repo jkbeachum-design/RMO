@@ -16,16 +16,28 @@ import {
 } from '@/lib/offlineQueue';
 import { logActivity, markReportStartedOnce } from '@/lib/activity';
 import { useOnlineStatus } from '@/lib/useOnlineStatus';
+import {
+  EMPTY_REPORT_PROBLEMS,
+  isReportableJobStatus,
+  jobHasTouch,
+  type JobTouchKind,
+  type ReportProblems
+} from '@/lib/biweeklyReport';
 
 type ProjectDraft = {
   id?: string;
   address: string;
   contractValue: string;
+  scope: string;
   trades: string;
   permitNumber: string;
   startDate: string;
   endDate: string;
   closeOut: boolean;
+  /** One-line site visit / photo-review note — or upload a photo below. */
+  touchNote: string;
+  touchKind: JobTouchKind;
+  photoFile: File | null;
 };
 
 type SubDraft = {
@@ -68,11 +80,15 @@ type KnownSub = {
 const emptyProject = (): ProjectDraft => ({
   address: '',
   contractValue: '',
+  scope: '',
   trades: '',
   permitNumber: '',
   startDate: '',
   endDate: '',
-  closeOut: false
+  closeOut: false,
+  touchNote: '',
+  touchKind: 'site_visit',
+  photoFile: null
 });
 
 const emptySub = (): SubDraft => ({
@@ -92,12 +108,21 @@ function projectFromKnown(p: KnownProject): ProjectDraft {
     id: p.id,
     address: p.project_address || '',
     contractValue: p.contract_value != null ? String(p.contract_value) : '',
+    scope: p.scope_description || '',
     trades: (p.trades_involved || []).join(', '),
     permitNumber: p.permit_number || '',
     startDate: p.start_date || '',
     endDate: p.end_date || '',
-    closeOut: false
+    closeOut: false,
+    touchNote: '',
+    touchKind: 'site_visit',
+    photoFile: null
   };
+}
+
+function activeJobsForReport(catalog: KnownProject[]): ProjectDraft[] {
+  const active = catalog.filter((p) => isReportableJobStatus(p.status));
+  return active.length ? active.map(projectFromKnown) : [emptyProject()];
 }
 
 function subFromKnown(s: KnownSub): SubDraft {
@@ -211,27 +236,33 @@ function buildPayload(args: {
   hasEmployees: boolean;
   crewExplanation: string;
   notes: string;
+  problems: ReportProblems;
 }) {
   const namedSubs = args.subcontractors.filter((s) => s.company.trim());
   return {
     namedSubs,
-    projectsJson: args.projects.map((p) => {
-      const closeOut = p.closeOut || Boolean(p.endDate);
-      return {
-        id: p.id || null,
-        address: p.address,
-        contractValue: p.contractValue,
-        trades: p.trades
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean),
-        permitNumber: p.permitNumber,
-        startDate: p.startDate || null,
-        endDate: p.endDate || (closeOut ? todayISO() : null),
-        closed: closeOut,
-        status: (closeOut ? 'COMPLETED' : 'ACTIVE') as 'ACTIVE' | 'ON_HOLD' | 'COMPLETED'
-      };
-    }),
+    projectsJson: args.projects
+      .filter((p) => p.address.trim() || p.id)
+      .map((p) => {
+        const closeOut = p.closeOut || Boolean(p.endDate);
+        return {
+          id: p.id || null,
+          address: p.address,
+          contractValue: p.contractValue,
+          scope: p.scope.trim() || null,
+          trades: p.trades
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean),
+          permitNumber: p.permitNumber,
+          startDate: p.startDate || null,
+          endDate: p.endDate || (closeOut ? todayISO() : null),
+          closed: closeOut,
+          status: (closeOut ? 'COMPLETED' : 'ACTIVE') as 'ACTIVE' | 'ON_HOLD' | 'COMPLETED',
+          touchNote: p.touchNote.trim() || null,
+          touchKind: p.touchKind || null
+        };
+      }),
     subsJson: namedSubs.map((s) => ({
       id: s.id || null,
       company: s.company,
@@ -247,7 +278,8 @@ function buildPayload(args: {
       hasEmployees: args.hasEmployees,
       explanation: args.crewExplanation
     },
-    notes: args.notes
+    notes: args.notes,
+    problems: args.problems
   };
 }
 
@@ -265,6 +297,7 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
   const [hasEmployees, setHasEmployees] = useState(false);
   const [crewExplanation, setCrewExplanation] = useState('');
   const [notes, setNotes] = useState('');
+  const [problems, setProblems] = useState<ReportProblems>({ ...EMPTY_REPORT_PROBLEMS });
   const [permits, setPermits] = useState<File[]>([]);
   const [photos, setPhotos] = useState<File[]>([]);
   const [loadingContext, setLoadingContext] = useState(true);
@@ -275,8 +308,13 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
 
   const attachmentSummary = useMemo(() => {
     const coiCount = subcontractors.filter((s) => s.coiFile).length;
-    return { coiCount, permitCount: permits.length, photoCount: photos.length };
-  }, [subcontractors, permits, photos]);
+    const jobPhotoCount = projects.filter((p) => p.photoFile).length;
+    return {
+      coiCount,
+      permitCount: permits.length,
+      photoCount: photos.length + jobPhotoCount
+    };
+  }, [subcontractors, permits, photos, projects]);
 
   // report_started once when the manual form is opened (or first edited via markReportStarted)
   useEffect(() => {
@@ -352,14 +390,27 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
         const catalogSubs = (data.subcontractors || []) as KnownSub[];
         setKnownProjects(catalogProjects);
         setKnownSubs(catalogSubs);
-        // Start with blank report rows — pick existing from dropdowns or add new
-        setProjects([emptyProject()]);
+        // Biweekly report: pre-list every active / newly signed job
+        setProjects(activeJobsForReport(catalogProjects));
         setSubcontractors([emptySub()]);
         setUsingCachedContext(false);
         await saveOperatorContextCache({
           licenseId,
           savedAt: new Date().toISOString(),
-          projects: catalogProjects.map(projectFromKnown),
+          projects: catalogProjects.map((p) => {
+            const mapped = projectFromKnown(p);
+            return {
+              id: mapped.id,
+              address: mapped.address,
+              contractValue: mapped.contractValue,
+              scope: mapped.scope,
+              trades: mapped.trades,
+              permitNumber: mapped.permitNumber,
+              startDate: mapped.startDate,
+              endDate: mapped.endDate,
+              closeOut: mapped.closeOut
+            };
+          }),
           subcontractors: catalogSubs.map((s) => {
             const mapped = subFromKnown(s);
             return {
@@ -392,7 +443,8 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                   : [],
                 start_date: p.startDate || null,
                 end_date: p.endDate || null,
-                status: 'ACTIVE'
+                status: p.closeOut ? 'COMPLETED' : 'ACTIVE',
+                scope_description: p.scope || null
               }))
           );
           setKnownSubs(
@@ -410,7 +462,23 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                 coi_document_url: s.coiDocumentUrl || null
               }))
           );
-          setProjects([emptyProject()]);
+          setProjects(
+            activeJobsForReport(
+              cached.projects.map((p) => ({
+                id: p.id || '',
+                project_address: p.address,
+                contract_value: p.contractValue ? Number(p.contractValue) : null,
+                permit_number: p.permitNumber || null,
+                trades_involved: p.trades
+                  ? p.trades.split(',').map((t) => t.trim()).filter(Boolean)
+                  : null,
+                start_date: p.startDate || null,
+                end_date: p.endDate || null,
+                status: p.closeOut ? 'COMPLETED' : 'ACTIVE',
+                scope_description: p.scope || null
+              }))
+            )
+          );
           setSubcontractors([emptySub()]);
           setUsingCachedContext(true);
           setError('');
@@ -465,6 +533,7 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
 
   function clearTransientFields() {
     setNotes('');
+    setProblems({ ...EMPTY_REPORT_PROBLEMS });
     setPermits([]);
     setPhotos([]);
     setMessage('');
@@ -472,6 +541,22 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
     setHasEmployees(false);
     setCrewExplanation('');
     setSubcontractors((subs) => subs.map((s) => ({ ...s, coiFile: null })));
+    setProjects((rows) =>
+      rows.map((p) => ({ ...p, touchNote: '', touchKind: 'site_visit', photoFile: null }))
+    );
+  }
+
+  function validateJobTouches(): string | null {
+    const listed = projects.filter((p) => p.address.trim() || p.id);
+    if (!listed.length) return 'Add at least one active or newly signed job.';
+    for (let i = 0; i < listed.length; i++) {
+      const p = listed[i];
+      if (!p.address.trim()) return `Job ${i + 1} needs an address.`;
+      if (!jobHasTouch({ touchNote: p.touchNote, hasPhoto: Boolean(p.photoFile) })) {
+        return `Job ${i + 1} needs a one-line note or a photo (site visit / photo review).`;
+      }
+    }
+    return null;
   }
 
   async function queueLocally(reason: 'offline' | 'network') {
@@ -482,7 +567,8 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
       subcontractors,
       hasEmployees,
       crewExplanation,
-      notes
+      notes,
+      problems
     });
 
     const queued = await enqueueReport({
@@ -492,8 +578,14 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
       subcontractors: payload.subsJson,
       crewStatus: payload.crewStatus,
       notes: payload.notes,
+      problems: payload.problems,
       coiFiles: payload.namedSubs
         .map((s, index) => (s.coiFile ? { index, file: s.coiFile } : null))
+        .filter(Boolean) as Array<{ index: number; file: File }>,
+      // Indices must match projectsJson (filtered listed jobs), not raw draft rows.
+      jobPhotos: projects
+        .filter((p) => p.address.trim() || p.id)
+        .map((p, index) => (p.photoFile ? { index, file: p.photoFile } : null))
         .filter(Boolean) as Array<{ index: number; file: File }>,
       permits,
       photos
@@ -508,11 +600,15 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
         : '';
 
     setNotes('');
+    setProblems({ ...EMPTY_REPORT_PROBLEMS });
     setPermits([]);
     setPhotos([]);
     setHasEmployees(false);
     setCrewExplanation('');
     setSubcontractors((subs) => subs.map((s) => ({ ...s, coiFile: null })));
+    setProjects((rows) =>
+      rows.map((p) => ({ ...p, touchNote: '', touchKind: 'site_visit', photoFile: null }))
+    );
     setError('');
     setMessage(
       reason === 'offline'
@@ -527,6 +623,13 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
     setMessage('');
     setError('');
 
+    const touchError = validateJobTouches();
+    if (touchError) {
+      setError(touchError);
+      setSubmitting(false);
+      return;
+    }
+
     const payload = buildPayload({
       operatorName,
       licenseId,
@@ -534,7 +637,8 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
       subcontractors,
       hasEmployees,
       crewExplanation,
-      notes
+      notes,
+      problems
     });
 
     if (!online) {
@@ -555,10 +659,17 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
     formData.append('subcontractors', JSON.stringify(payload.subsJson));
     formData.append('crewStatus', JSON.stringify(payload.crewStatus));
     formData.append('notes', payload.notes);
+    formData.append('problems', JSON.stringify(payload.problems));
 
     payload.namedSubs.forEach((s, idx) => {
       if (s.coiFile) formData.append(`coi_${idx}`, s.coiFile);
     });
+    // Same filter order as buildPayload → projectsJson / server projectsData
+    projects
+      .filter((p) => p.address.trim() || p.id)
+      .forEach((p, idx) => {
+        if (p.photoFile) formData.append(`photo_${idx}`, p.photoFile);
+      });
     permits.forEach((f) => formData.append('permits', f));
     photos.forEach((f) => formData.append('photos', f));
 
@@ -602,8 +713,9 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
       <div className="mx-auto max-w-2xl">
         <h1 className="font-serif text-4xl">Submit Compliance Report</h1>
         <p className="mt-2 text-slate-600">
-          Pick existing projects and subs from the dropdowns, or add new ones for this report. Each
-          sub needs its own current COI on file.
+          Biweekly roll-up: list every active and newly signed job (address, scope, contract price,
+          start and finish). Add a one-line note or photo per job so each shows a site visit or
+          photo review. Flag any problems below. Each sub needs its own current COI.
         </p>
         {usingCachedContext ? (
           <p className="mt-2 text-xs text-amber-800">
@@ -655,19 +767,23 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
 
           <section className="border-l-4 border-emerald-600 bg-white p-5 pl-4 shadow-sm">
             <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold">Projects on this report</h2>
+              <h2 className="text-lg font-semibold">Jobs on this report</h2>
               <button
                 type="button"
                 onClick={() => setProjects([...projects, emptyProject()])}
                 className="text-sm font-medium text-teal-800 hover:underline"
               >
-                + Add project
+                + Add job
               </button>
             </div>
+            <p className="mb-3 text-xs text-slate-500">
+              Active and newly signed jobs are loaded automatically. Each job needs a one-line
+              touch note or a photo (site visit or photo review).
+            </p>
             {projects.map((project, idx) => (
               <div key={`${project.id || 'new'}-${idx}`} className="mb-4 border border-slate-200 p-4 last:mb-0">
                 <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Project {idx + 1}
+                  Job {idx + 1}
                   {project.closeOut ? ' · closing out' : ''}
                 </p>
                 <div className="space-y-3">
@@ -688,18 +804,19 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                       }}
                       className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
                     >
-                      <option value="">New project…</option>
+                      <option value="">New job…</option>
                       {knownProjects.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.project_address}
                           {p.status === 'ON_HOLD' ? ' (on hold)' : ''}
+                          {p.status === 'COMPLETED' ? ' (completed)' : ''}
                         </option>
                       ))}
                     </select>
                   </label>
                   <input
                     type="text"
-                    placeholder="Project address"
+                    placeholder="Job address"
                     value={project.address}
                     required
                     onChange={(e) => {
@@ -709,9 +826,20 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                     }}
                     className="w-full rounded border border-slate-300 px-3 py-2"
                   />
+                  <textarea
+                    placeholder="Scope of work"
+                    value={project.scope}
+                    rows={2}
+                    onChange={(e) => {
+                      const next = [...projects];
+                      next[idx] = { ...next[idx], scope: e.target.value };
+                      setProjects(next);
+                    }}
+                    className="w-full rounded border border-slate-300 px-3 py-2"
+                  />
                   <input
                     type="number"
-                    placeholder="Contract value ($)"
+                    placeholder="Contract price ($)"
                     value={project.contractValue}
                     onChange={(e) => {
                       const next = [...projects];
@@ -755,7 +883,7 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                   </div>
                   <input
                     type="text"
-                    placeholder="Trades (comma-separated: Framing, Electrical, Plumbing)"
+                    placeholder="Trades (comma-separated: Roofing, Electrical)"
                     value={project.trades}
                     onChange={(e) => {
                       const next = [...projects];
@@ -775,6 +903,70 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                     }}
                     className="w-full rounded border border-slate-300 px-3 py-2"
                   />
+                  <div className="rounded border border-teal-200 bg-teal-50/60 p-3 space-y-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-teal-900">
+                      Job touch (required)
+                    </p>
+                    <label className="block text-sm text-slate-700">
+                      Touch type
+                      <select
+                        value={project.touchKind || 'site_visit'}
+                        onChange={(e) => {
+                          const next = [...projects];
+                          next[idx] = {
+                            ...next[idx],
+                            touchKind: e.target.value as JobTouchKind
+                          };
+                          setProjects(next);
+                        }}
+                        className="mt-1 w-full rounded border border-slate-300 px-3 py-2 bg-white"
+                      >
+                        <option value="site_visit">Site visit</option>
+                        <option value="photo_review">Photo review</option>
+                      </select>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="One-line note (e.g. Walked roof 12/20 — flashing OK)"
+                      value={project.touchNote}
+                      onChange={(e) => {
+                        const next = [...projects];
+                        next[idx] = { ...next[idx], touchNote: e.target.value };
+                        setProjects(next);
+                      }}
+                      className="w-full rounded border border-slate-300 px-3 py-2 bg-white"
+                    />
+                    <label className="block text-sm text-slate-700">
+                      Or attach a photo
+                      <input
+                        type="file"
+                        accept=".jpg,.jpeg,.png"
+                        onChange={(e) => {
+                          const file = validateSingleFile(e.target.files?.[0] || null);
+                          const next = [...projects];
+                          next[idx] = { ...next[idx], photoFile: file };
+                          setProjects(next);
+                        }}
+                        className="mt-1 block w-full max-w-full min-w-0"
+                      />
+                    </label>
+                    {project.photoFile ? (
+                      <p className="text-sm text-slate-700">
+                        Photo ready: {project.photoFile.name}
+                        <button
+                          type="button"
+                          className="ml-2 text-xs text-red-700 hover:underline"
+                          onClick={() => {
+                            const next = [...projects];
+                            next[idx] = { ...next[idx], photoFile: null };
+                            setProjects(next);
+                          }}
+                        >
+                          remove
+                        </button>
+                      </p>
+                    ) : null}
+                  </div>
                   <label className="flex items-start gap-2 text-sm text-slate-700">
                     <input
                       type="checkbox"
@@ -792,7 +984,7 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                       }}
                     />
                     <span>
-                      Close out this project
+                      Close out this job
                       <span className="block text-xs text-slate-500">
                         Sets status to COMPLETED and removes it from the active list next time.
                       </span>
@@ -810,6 +1002,41 @@ export default function SubmitReportClient({ userName }: { userName: string }) {
                 ) : null}
               </div>
             ))}
+          </section>
+
+          <section className="border-l-4 border-rose-600 bg-white p-5 pl-4 shadow-sm">
+            <h2 className="mb-4 text-lg font-semibold">Problems this period</h2>
+            <p className="mb-3 text-xs text-slate-500">
+              Check any that apply across jobs on this report. Leave blank if none.
+            </p>
+            <div className="space-y-2 text-sm">
+              {(
+                [
+                  ['complaints', 'Complaints'],
+                  ['injuries', 'Injuries'],
+                  ['nonpayment', 'Nonpayment'],
+                  ['failed_inspections', 'Failed inspections']
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={problems[key]}
+                    onChange={(e) =>
+                      setProblems((p) => ({ ...p, [key]: e.target.checked }))
+                    }
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+              <textarea
+                value={problems.details}
+                onChange={(e) => setProblems((p) => ({ ...p, details: e.target.value }))}
+                placeholder="Brief details (job address, what happened, status)"
+                rows={3}
+                className="mt-2 w-full rounded border border-slate-300 px-3 py-2"
+              />
+            </div>
           </section>
 
           <section className="border-l-4 border-amber-500 bg-white p-5 pl-4 shadow-sm">

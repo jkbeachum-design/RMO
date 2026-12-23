@@ -208,9 +208,9 @@ export default function RulesClient({ userName }: { userName: string }) {
               <h2 className="font-serif text-xl text-slate-900">Required report reminders</h2>
               <p className="text-sm text-slate-600">
                 Email CEOs before and after each due date via the daily digest cron. Cadence is
-                per company (weekly / every other week / every 4 weeks / per job only). Per-job skips
-                the calendar schedule and only uses project create/start/complete events. Missed-report
-                reminders follow whatever cadence is configured — nothing is hard-coded to Fridays.
+                configurable per company (every other week by default — same as Vanguard —
+                or weekly / every 4 weeks). Missed-report reminders follow that cadence; there
+                is no separate job-start notice or weekly roll-up.
               </p>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -225,7 +225,13 @@ export default function RulesClient({ userName }: { userName: string }) {
                   Cadence
                   <select
                     className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
-                    value={settings.report_cadence}
+                    value={
+                      settings.report_cadence === 'weekly' ||
+                      settings.report_cadence === 'monthly' ||
+                      settings.report_cadence === 'biweekly'
+                        ? settings.report_cadence
+                        : 'biweekly'
+                    }
                     onChange={(e) =>
                       setSettings((s) => ({
                         ...s,
@@ -233,10 +239,9 @@ export default function RulesClient({ userName }: { userName: string }) {
                       }))
                     }
                   >
-                    <option value="biweekly">Every other week</option>
+                    <option value="biweekly">Every other week (default)</option>
                     <option value="weekly">Weekly</option>
                     <option value="monthly">Every 4 weeks</option>
-                    <option value="per_job">Per job only (no weekly schedule)</option>
                   </select>
                 </label>
                 <label className="block text-sm">

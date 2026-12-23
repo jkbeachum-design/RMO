@@ -1,6 +1,6 @@
 /** Default + merge helpers for configurable compliance rules. */
 
-export type ReportCadence = 'biweekly' | 'weekly' | 'monthly' | 'per_job';
+export type ReportCadence = 'biweekly' | 'weekly' | 'monthly';
 
 export type ComplianceSettings = {
   contract_value_threshold: number;
