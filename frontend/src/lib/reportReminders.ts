@@ -136,46 +136,21 @@ export async function evaluateLicenseDues(input: {
     addDaysYmd(input.todayYmd, 14),
     90
   );
+  // Cadence-only dues (biweekly default). Per-job start notices / weekly roll-ups
+  // were dropped after legal research — missed reminders follow configured cadence.
+  const cadenceLabel =
+    input.settings.report_cadence === 'weekly'
+      ? 'Weekly'
+      : input.settings.report_cadence === 'monthly'
+        ? 'Monthly'
+        : 'Biweekly';
   for (const d of cadenceDates) {
     dues.push({
       dueDate: d,
       dueKind: 'cadence',
       projectId: null,
-      label: `Biweekly report due ${d}`
+      label: `${cadenceLabel} report due ${d}`
     });
-  }
-
-  const { data: projects } = await supabase
-    .from('projects')
-    .select('id, project_address, start_date, end_date, status, created_at, updated_at')
-    .eq('license_id', input.licenseId)
-    .order('created_at', { ascending: false })
-    .limit(200);
-
-  for (const p of projects || []) {
-    const events: Array<{ ymd: string; why: string }> = [];
-    if (p.created_at) {
-      events.push({ ymd: pacificYmd(new Date(p.created_at)), why: 'created' });
-    }
-    if (p.start_date) {
-      events.push({ ymd: String(p.start_date).slice(0, 10), why: 'started' });
-    }
-    if (String(p.status || '').toUpperCase() === 'COMPLETED') {
-      const done =
-        (p.end_date && String(p.end_date).slice(0, 10)) ||
-        (p.updated_at ? pacificYmd(new Date(p.updated_at)) : null);
-      if (done) events.push({ ymd: done, why: 'completed' });
-    }
-    const addr = p.project_address || 'project';
-    for (const ev of events) {
-      const dueDate = addDaysYmd(ev.ymd, 3);
-      dues.push({
-        dueDate,
-        dueKind: 'project_event',
-        projectId: p.id,
-        label: `Report within 3 days of project ${ev.why} (${addr})`
-      });
-    }
   }
 
   const { data: logs } = await supabase

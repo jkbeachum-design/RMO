@@ -43,7 +43,8 @@ export async function PATCH(
   }
 
   const live = await refreshSessionMemberships(session);
-  const allowed = await assertLogAccess(live, params.id);
+  // Must be RMO/ADMIN on this log's company — session mode alone is not enough.
+  const allowed = await assertLogAccess(live, params.id, { requireRmoRole: true });
   if (!allowed) {
     return NextResponse.json({ error: 'Log not found or access denied' }, { status: 404 });
   }

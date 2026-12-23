@@ -105,18 +105,73 @@ export default async function LogDetailPage({
             {extracted.projects?.length ? (
               <div className="mt-5">
                 <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-                  Projects
+                  Jobs
                 </h3>
-                <ul className="space-y-2 text-sm">
-                  {extracted.projects.map((p, i) => (
-                    <li key={i} className="border-l-2 border-teal-700 pl-3">
-                      <p className="font-medium">{p.address || 'Address not provided'}</p>
-                      <p className="text-slate-600">
-                        {(p.trades || []).join(', ') || 'No trades listed'}
-                      </p>
-                    </li>
-                  ))}
+                <ul className="space-y-3 text-sm">
+                  {extracted.projects.map((p, i) => {
+                    const touchHref = toFileAccessHref(p.touch_photo);
+                    return (
+                      <li key={i} className="border-l-2 border-teal-700 pl-3">
+                        <p className="font-medium">{p.address || 'Address not provided'}</p>
+                        {p.scope_description ? (
+                          <p className="text-slate-700">Scope: {p.scope_description}</p>
+                        ) : null}
+                        <p className="text-slate-600">
+                          {p.contract_value != null
+                            ? `$${Number(p.contract_value).toLocaleString()}`
+                            : 'Price n/a'}
+                          {' · '}
+                          {p.start_date || 'start n/a'} → {p.end_date || 'finish n/a'}
+                        </p>
+                        <p className="text-slate-600">
+                          {(p.trades || []).join(', ') || 'No trades listed'}
+                        </p>
+                        {p.touch_note || touchHref ? (
+                          <p className="mt-1 text-slate-800">
+                            Touch
+                            {p.touch_kind ? ` (${p.touch_kind.replace('_', ' ')})` : ''}:{' '}
+                            {p.touch_note || 'photo attached'}
+                            {touchHref ? (
+                              <>
+                                {' · '}
+                                <a
+                                  href={touchHref}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="text-teal-800 hover:underline"
+                                >
+                                  view photo
+                                </a>
+                              </>
+                            ) : null}
+                          </p>
+                        ) : null}
+                      </li>
+                    );
+                  })}
                 </ul>
+              </div>
+            ) : null}
+
+            {extracted.problems &&
+            (extracted.problems.complaints ||
+              extracted.problems.injuries ||
+              extracted.problems.nonpayment ||
+              extracted.problems.failed_inspections ||
+              extracted.problems.details) ? (
+              <div className="mt-5">
+                <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
+                  Problems
+                </h3>
+                <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+                  {extracted.problems.complaints ? <li>Complaints</li> : null}
+                  {extracted.problems.injuries ? <li>Injuries</li> : null}
+                  {extracted.problems.nonpayment ? <li>Nonpayment</li> : null}
+                  {extracted.problems.failed_inspections ? <li>Failed inspections</li> : null}
+                </ul>
+                {extracted.problems.details ? (
+                  <p className="mt-2 text-sm text-slate-700">{extracted.problems.details}</p>
+                ) : null}
               </div>
             ) : null}
 
@@ -262,6 +317,7 @@ export default async function LogDetailPage({
             logId={log.id}
             initialNotes={log.rmo_notes || ''}
             reviewed={Boolean(log.rmo_reviewed)}
+            reviewedAt={log.rmo_reviewed_at}
           />
         </aside>
       </div>

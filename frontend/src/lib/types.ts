@@ -26,12 +26,16 @@ export type ExtractedData = {
   projects?: Array<{
     address?: string;
     contract_value?: number | null;
+    scope_description?: string | null;
     trades?: string[];
     subcontractors_mentioned?: string[];
     permit_number?: string | null;
     start_date?: string | null;
     end_date?: string | null;
     status?: string;
+    touch_note?: string | null;
+    touch_kind?: string | null;
+    touch_photo?: string | null;
   }>;
   subcontractors?: Array<{
     company_name?: string;
@@ -62,6 +66,13 @@ export type ExtractedData = {
     photos?: string[];
   };
   notes?: string | null;
+  problems?: {
+    complaints?: boolean;
+    injuries?: boolean;
+    nonpayment?: boolean;
+    failed_inspections?: boolean;
+    details?: string;
+  };
   retell_call_id?: string;
   from_number?: string | null;
 };
@@ -103,6 +114,7 @@ export type ComplianceLog = {
   compliance_month: string | null;
   rmo_reviewed: boolean;
   rmo_notes: string | null;
+  rmo_reviewed_at?: string | null;
   created_at: string;
 };
 
@@ -116,4 +128,6 @@ export type SessionUser = {
   mode: AppMode;
   /** License UUIDs the user may access (cached in session; revalidated on sensitive paths). */
   licenseIds: string[];
+  /** Server-side user_sessions.id — when set, revoke-all invalidates this cookie. */
+  sid?: string;
 };

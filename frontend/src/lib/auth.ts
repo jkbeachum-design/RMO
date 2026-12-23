@@ -11,7 +11,7 @@ import {
 } from './access';
 import { buildSessionUser } from './authSession';
 import { verifyPassword } from './password';
-import { parseSessionToken } from './session';
+import { createSessionToken, parseSessionToken } from './session';
 import { getSupabaseAdmin } from './supabase';
 import {
   ensureSupabaseAuthUser,
@@ -142,7 +142,7 @@ export async function ensurePilotBootstrap(): Promise<DbUser | null> {
     const { data: licenses } = await supabase
       .from('licenses')
       .select('id, license_number')
-      .in('license_number', ['836089', '1160775']);
+      .in('license_number', ['836089', '1160775', '1145489']);
 
     const homeLicense = licenses?.find((l) => l.license_number === '836089') || licenses?.[0];
 
@@ -186,7 +186,7 @@ export async function ensurePilotBootstrap(): Promise<DbUser | null> {
   const { data: licenses } = await supabase
     .from('licenses')
     .select('id, license_number')
-    .in('license_number', ['836089', '1160775']);
+    .in('license_number', ['836089', '1160775', '1145489']);
 
   if (licenses?.length) {
     for (const lic of licenses) {
@@ -323,9 +323,41 @@ export async function authenticateUser(
 }
 
 export async function refreshSessionMemberships(session: SessionUser): Promise<SessionUser> {
+  if (session.sid) {
+    const { isUserSessionActive } = await import('./userSessions');
+    const active = await isUserSessionActive(session.sid);
+    if (!active) {
+      // Treat as logged out — callers that require a license see empty memberships.
+      return { ...session, licenseIds: [] };
+    }
+  }
   const memberships = await loadMemberships(session.userId);
   return {
     ...session,
     licenseIds: membershipLicenseIds(memberships)
+  };
+}
+
+/**
+ * Issue a long-lived (default 180d) HMAC cookie backed by user_sessions so
+ * Jonathan can "Sign out everywhere" from Team settings.
+ */
+export async function issueRevocableSession(
+  user: SessionUser,
+  opts?: { days?: number; userAgent?: string | null }
+): Promise<{ token: string; maxAgeSec: number; user: SessionUser }> {
+  const days = opts?.days ?? 180;
+  const { createUserSession } = await import('./userSessions');
+  const created = await createUserSession({
+    userId: user.userId,
+    days,
+    userAgent: opts?.userAgent
+  });
+  const withSid: SessionUser = created ? { ...user, sid: created.sessionId } : user;
+  const maxAgeSec = days * 86400;
+  return {
+    token: createSessionToken(withSid, maxAgeSec),
+    maxAgeSec,
+    user: withSid
   };
 }

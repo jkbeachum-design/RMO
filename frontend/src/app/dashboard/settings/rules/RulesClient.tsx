@@ -207,9 +207,10 @@ export default function RulesClient({ userName }: { userName: string }) {
             <section className="space-y-4">
               <h2 className="font-serif text-xl text-slate-900">Required report reminders</h2>
               <p className="text-sm text-slate-600">
-                Email CEOs before and after each due date via the daily digest cron. Default cadence is
-                every other Thursday (Pacific), starting from the anchor date. Also requires a report
-                within 3 days of a project being created, started, or completed.
+                Email CEOs before and after each due date via the daily digest cron. Cadence is
+                configurable per company (every other week by default — same as Vanguard —
+                or weekly / every 4 weeks). Missed-report reminders follow that cadence; there
+                is no separate job-start notice or weekly roll-up.
               </p>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -224,7 +225,13 @@ export default function RulesClient({ userName }: { userName: string }) {
                   Cadence
                   <select
                     className="mt-1 w-full rounded border border-slate-300 px-3 py-2"
-                    value={settings.report_cadence}
+                    value={
+                      settings.report_cadence === 'weekly' ||
+                      settings.report_cadence === 'monthly' ||
+                      settings.report_cadence === 'biweekly'
+                        ? settings.report_cadence
+                        : 'biweekly'
+                    }
                     onChange={(e) =>
                       setSettings((s) => ({
                         ...s,
@@ -232,7 +239,7 @@ export default function RulesClient({ userName }: { userName: string }) {
                       }))
                     }
                   >
-                    <option value="biweekly">Every other week</option>
+                    <option value="biweekly">Every other week (default)</option>
                     <option value="weekly">Weekly</option>
                     <option value="monthly">Every 4 weeks</option>
                   </select>

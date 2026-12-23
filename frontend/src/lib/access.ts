@@ -127,17 +127,22 @@ export async function resolveAccessibleLicense(
   const list = licenses || [];
   if (!list.length) return null;
 
-  const selected =
-    (licenseNumber && list.find((l) => l.license_number === licenseNumber)) || list[0];
+  // Explicit license must match — never silently file under another company.
+  if (licenseNumber) {
+    const selected = list.find((l) => l.license_number === licenseNumber);
+    if (!selected || !allowedIds.has(selected.id)) return null;
+    return { license: selected, memberships };
+  }
 
+  const selected = list[0];
   if (!selected || !allowedIds.has(selected.id)) return null;
-
   return { license: selected, memberships };
 }
 
 export async function assertLogAccess(
   session: SessionUser,
-  logId: string
+  logId: string,
+  opts?: { requireRmoRole?: boolean }
 ): Promise<{ id: string; license_id: string } | null> {
   const supabase = getSupabaseAdmin();
   const { data: log } = await supabase
@@ -147,10 +152,15 @@ export async function assertLogAccess(
     .maybeSingle();
 
   if (!log) return null;
-  if (!sessionHasLicenseId(session, log.license_id)) {
-    // Refresh memberships in case session cookie is stale
-    const memberships = await loadMemberships(session.userId);
-    if (!membershipLicenseIds(memberships).includes(log.license_id)) return null;
+
+  const memberships = await loadMemberships(session.userId);
+  if (!membershipLicenseIds(memberships).includes(log.license_id)) return null;
+
+  if (opts?.requireRmoRole) {
+    const onLicense = memberships.filter((m) => m.license_id === log.license_id);
+    const isRmo = onLicense.some((m) => m.role === 'RMO' || m.role === 'ADMIN');
+    if (!isRmo) return null;
   }
+
   return log;
 }

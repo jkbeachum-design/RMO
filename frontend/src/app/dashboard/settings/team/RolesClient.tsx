@@ -147,6 +147,33 @@ export default function RolesClient({ userName }: { userName: string }) {
     }
   }
 
+  async function onSignOutEverywhere(userId: string, who: string) {
+    if (
+      !confirm(
+        `Sign ${who} out on every device?\n\nThey will need a new phone/email code (or password) to sign in again. Their company access is unchanged.`
+      )
+    ) {
+      return;
+    }
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch('/api/roles/revoke-sessions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, licenseId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not revoke sessions');
+      setMessage(`Signed ${who} out everywhere (${data.revoked || 0} session(s)).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not revoke sessions');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function onRemove(membershipId: string, who: string) {
     const company = licenses.find((l) => l.id === licenseId);
     const companyName = company ? `${company.entity_name || ''} (${company.license_number || ''})` : 'this license';
@@ -300,18 +327,30 @@ export default function RolesClient({ userName }: { userName: string }) {
                       )}
                     </div>
                     {canManage ? (
-                      <div className="mt-3">
+                      <div className="mt-3 flex flex-wrap gap-3">
                         {m.user_id === myUserId ? (
                           <span className="text-sm text-slate-400">You</span>
                         ) : (
-                          <button
-                            type="button"
-                            className="text-sm text-red-700 hover:underline"
-                            disabled={saving}
-                            onClick={() => void onRemove(m.id, m.name || m.email || 'this person')}
-                          >
-                            Remove from this license
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              className="text-sm text-slate-700 hover:underline"
+                              disabled={saving}
+                              onClick={() =>
+                                void onSignOutEverywhere(m.user_id, m.name || m.email || 'this person')
+                              }
+                            >
+                              Sign out everywhere
+                            </button>
+                            <button
+                              type="button"
+                              className="text-sm text-red-700 hover:underline"
+                              disabled={saving}
+                              onClick={() => void onRemove(m.id, m.name || m.email || 'this person')}
+                            >
+                              Remove from this license
+                            </button>
+                          </>
                         )}
                       </div>
                     ) : null}
@@ -355,10 +394,24 @@ export default function RolesClient({ userName }: { userName: string }) {
                           )}
                         </td>
                         {canManage ? (
-                          <td className="py-2">
+                          <td className="space-x-3 py-2">
                             {m.user_id === myUserId ? (
                               <span className="text-xs text-slate-400">You</span>
                             ) : (
+                              <>
+                              <button
+                                type="button"
+                                className="text-xs text-slate-700 hover:underline"
+                                disabled={saving}
+                                onClick={() =>
+                                  void onSignOutEverywhere(
+                                    m.user_id,
+                                    m.name || m.email || 'this person'
+                                  )
+                                }
+                              >
+                                Sign out everywhere
+                              </button>
                               <button
                                 type="button"
                                 className="text-xs text-red-700 hover:underline"
@@ -369,6 +422,7 @@ export default function RolesClient({ userName }: { userName: string }) {
                               >
                                 Remove from this license
                               </button>
+                              </>
                             )}
                           </td>
                         ) : null}

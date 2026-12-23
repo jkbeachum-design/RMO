@@ -15,12 +15,23 @@ export type ProjectPayload = {
   id?: string | null;
   address: string;
   contractValue: string;
+  scope?: string | null;
   trades: string[];
   permitNumber: string;
   startDate: string | null;
   endDate: string | null;
   closed: boolean;
   status: 'ACTIVE' | 'ON_HOLD' | 'COMPLETED';
+  touchNote?: string | null;
+  touchKind?: string | null;
+};
+
+export type ProblemsPayload = {
+  complaints: boolean;
+  injuries: boolean;
+  nonpayment: boolean;
+  failed_inspections: boolean;
+  details: string;
 };
 
 export type SubPayload = {
@@ -42,7 +53,7 @@ export type CrewPayload = {
 
 export type QueuedFileMeta = {
   key: string;
-  field: 'permits' | 'photos' | `coi_${number}`;
+  field: 'permits' | 'photos' | `coi_${number}` | `photo_${number}`;
   name: string;
   type: string;
   size: number;
@@ -60,6 +71,7 @@ export type QueuedReport = {
   subcontractors: SubPayload[];
   crewStatus: CrewPayload;
   notes: string;
+  problems?: ProblemsPayload;
   files: QueuedFileMeta[];
   /** True when the operator selected files that could not be kept in IndexedDB. */
   needsFileReattach: boolean;
@@ -79,6 +91,7 @@ export type CachedContext = {
     id?: string;
     address: string;
     contractValue: string;
+    scope?: string;
     trades: string;
     permitNumber: string;
     startDate: string;
@@ -184,7 +197,9 @@ export type EnqueueInput = {
   subcontractors: SubPayload[];
   crewStatus: CrewPayload;
   notes: string;
+  problems?: ProblemsPayload;
   coiFiles: Array<{ index: number; file: File }>;
+  jobPhotos?: Array<{ index: number; file: File }>;
   permits: File[];
   photos: File[];
 };
@@ -215,6 +230,9 @@ export async function enqueueReport(input: EnqueueInput): Promise<QueuedReport> 
   for (const { index, file } of input.coiFiles) {
     await tryStore(`coi_${index}`, file);
   }
+  for (const { index, file } of input.jobPhotos || []) {
+    await tryStore(`photo_${index}`, file);
+  }
   for (const file of input.permits) {
     await tryStore('permits', file);
   }
@@ -233,6 +251,7 @@ export async function enqueueReport(input: EnqueueInput): Promise<QueuedReport> 
     subcontractors: input.subcontractors,
     crewStatus: input.crewStatus,
     notes: input.notes,
+    problems: input.problems,
     files,
     needsFileReattach: skippedFileNames.length > 0,
     skippedFileNames
@@ -309,6 +328,9 @@ export function buildFormDataFromQueue(
   formData.append('subcontractors', JSON.stringify(report.subcontractors));
   formData.append('crewStatus', JSON.stringify(report.crewStatus));
   formData.append('notes', report.notes);
+  if (report.problems) {
+    formData.append('problems', JSON.stringify(report.problems));
+  }
 
   for (const meta of report.files) {
     const blob = fileBlobs.get(meta.key);
@@ -555,6 +577,7 @@ export async function attachFilesToQueuedReport(
   id: string,
   additions: {
     coiFiles?: Array<{ index: number; file: File }>;
+    jobPhotos?: Array<{ index: number; file: File }>;
     permits?: File[];
     photos?: File[];
   }
@@ -581,6 +604,9 @@ export async function attachFilesToQueuedReport(
 
   for (const item of additions.coiFiles || []) {
     await store(`coi_${item.index}`, item.file);
+  }
+  for (const item of additions.jobPhotos || []) {
+    await store(`photo_${item.index}`, item.file);
   }
   for (const file of additions.permits || []) {
     await store('permits', file);
