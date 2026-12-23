@@ -213,7 +213,8 @@ export async function GET(req: Request) {
           low_involvement_days: Number(settingsRow.low_involvement_days),
           reminder_enabled: settingsRow.reminder_enabled === true,
           report_cadence:
-            (settingsRow.report_cadence as 'biweekly' | 'weekly' | 'monthly') || 'biweekly',
+            (settingsRow.report_cadence as 'biweekly' | 'weekly' | 'monthly' | 'per_job') ||
+            'biweekly',
           report_due_weekday:
             settingsRow.report_due_weekday != null
               ? Number(settingsRow.report_due_weekday)

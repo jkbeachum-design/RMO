@@ -77,6 +77,13 @@ export async function PUT(req: Request) {
     const phone = cleanPhone(body.phone);
     if (phone === 'invalid') return NextResponse.json({ error: 'Enter a valid phone number' }, { status: 400 });
     update.phone_number = phone;
+    // Keep phone_e164 in sync for SMS OTP login (null clears phone login).
+    try {
+      const { normalizePhoneE164 } = await import('@/lib/phone');
+      update.phone_e164 = phone ? normalizePhoneE164(phone) : null;
+    } catch {
+      /* phone helper unavailable — display phone still saved */
+    }
   }
   if ('name' in body) {
     if (live.mode !== 'RMO') {

@@ -70,6 +70,10 @@ Set these in the Vercel project settings (Production). Values are not documented
 | `NTFY_TOPIC` | Optional |
 | `NTFY_TOKEN` | Optional |
 | `DASHBOARD_URL` / `NEXT_PUBLIC_APP_URL` | Optional alert link bases |
+| `TWILIO_ACCOUNT_SID` | Phone OTP (same as Beachum portal) |
+| `TWILIO_AUTH_TOKEN` | Phone OTP |
+| `TWILIO_FROM_NUMBER` | Optional; defaults to shop toll-free `+18669581776` |
+| `RMO_OTP_DEV_REVEAL` | Preview only — never set in production |
 
 Do **not** set `PILOT_PASSWORD` (deprecated / ignored).
 

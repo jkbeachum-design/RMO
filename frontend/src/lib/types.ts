@@ -116,4 +116,6 @@ export type SessionUser = {
   mode: AppMode;
   /** License UUIDs the user may access (cached in session; revalidated on sensitive paths). */
   licenseIds: string[];
+  /** Server-side user_sessions.id — when set, revoke-all invalidates this cookie. */
+  sid?: string;
 };

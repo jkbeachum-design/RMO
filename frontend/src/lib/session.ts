@@ -31,6 +31,7 @@ export type SessionPayload = SessionUser & {
   v: number;
   iat: number;
   exp: number;
+  sid?: string;
 };
 
 /** Create a forge-resistant HMAC-signed session token (not plaintext JSON). */
@@ -45,7 +46,8 @@ export function createSessionToken(user: SessionUser, maxAgeSec = 60 * 60 * 24 *
     mode: user.mode,
     licenseIds: user.licenseIds || [],
     iat: now,
-    exp: now + maxAgeSec
+    exp: now + maxAgeSec,
+    ...(user.sid ? { sid: user.sid } : {})
   };
   const body = b64url(JSON.stringify(payload));
   const sig = b64url(createHmac('sha256', getSessionSecret()).update(body).digest());
@@ -82,7 +84,8 @@ export function parseSessionToken(token: string | undefined): SessionUser | null
       name: payload.name,
       role: payload.role as UserRole,
       mode: payload.mode,
-      licenseIds: Array.isArray(payload.licenseIds) ? payload.licenseIds : []
+      licenseIds: Array.isArray(payload.licenseIds) ? payload.licenseIds : [],
+      ...(typeof payload.sid === 'string' && payload.sid ? { sid: payload.sid } : {})
     };
   } catch {
     return null;

@@ -35,7 +35,8 @@ function settingsFromRow(row: SettingsRow | null | undefined) {
           alert_email: (row.alert_email as string | null) || null,
           alert_phone: (row.alert_phone as string | null) || null,
           reminder_enabled: row.reminder_enabled === true,
-          report_cadence: (row.report_cadence as 'biweekly' | 'weekly' | 'monthly') || 'biweekly',
+          report_cadence:
+            (row.report_cadence as 'biweekly' | 'weekly' | 'monthly' | 'per_job') || 'biweekly',
           report_due_weekday:
             row.report_due_weekday != null ? Number(row.report_due_weekday) : 4,
           report_anchor_date: String(row.report_anchor_date || '2026-10-22').slice(0, 10)

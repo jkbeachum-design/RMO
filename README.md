@@ -21,6 +21,7 @@ Compliance automation for California RMOs: Retell voice check-ins → Claude ext
 | `docs/RETELL.md` | Retell webhook + publish deprecation notes |
 | `docs/OFFLINE_PWA.md` | Operator install + airplane-mode dogfood |
 | `docs/PROJECT_STATUS.md` | Feature inventory + current status (own-use) |
+| `docs/IMPERIA.md` | Imperia company + phone OTP login notes |
 | `DEPLOY.md` | Vercel env names, deploy steps, post-deploy checks |
 | `vercel.json` | Backend Vercel config |
 

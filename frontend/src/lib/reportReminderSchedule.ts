@@ -7,7 +7,7 @@ export const DEFAULT_REPORT_ANCHOR = '2026-10-22';
 export const DEFAULT_REPORT_WEEKDAY = 4; // Thursday (JS getDay)
 export const DEFAULT_REPORT_CADENCE = 'biweekly' as const;
 
-export type ReportCadence = 'biweekly' | 'weekly' | 'monthly';
+export type ReportCadence = 'biweekly' | 'weekly' | 'monthly' | 'per_job';
 export type ReminderStep = 'due_soon' | 'due_today' | 'past_due' | 'overdue_3d' | 'overdue_7d';
 export type DueKind = 'cadence' | 'project_event';
 
@@ -55,6 +55,7 @@ export function daysBetweenYmd(a: string, b: string): number {
 export function cadenceStepDays(cadence: ReportCadence): number {
   if (cadence === 'weekly') return 7;
   if (cadence === 'monthly') return 28;
+  if (cadence === 'per_job') return 0;
   return 14;
 }
 
@@ -64,6 +65,8 @@ export function listCadenceDueDates(
   endYmd: string,
   lookbackDays = 60
 ): string[] {
+  // per_job: no Friday/weekly schedule — only project-event dues drive reminders.
+  if (cadence === 'per_job') return [];
   const step = cadenceStepDays(cadence);
   const start = addDaysYmd(endYmd, -lookbackDays);
   let cursor = anchorYmd;

@@ -207,9 +207,10 @@ export default function RulesClient({ userName }: { userName: string }) {
             <section className="space-y-4">
               <h2 className="font-serif text-xl text-slate-900">Required report reminders</h2>
               <p className="text-sm text-slate-600">
-                Email CEOs before and after each due date via the daily digest cron. Default cadence is
-                every other Thursday (Pacific), starting from the anchor date. Also requires a report
-                within 3 days of a project being created, started, or completed.
+                Email CEOs before and after each due date via the daily digest cron. Cadence is
+                per company (weekly / every other week / every 4 weeks / per job only). Per-job skips
+                the calendar schedule and only uses project create/start/complete events. Missed-report
+                reminders follow whatever cadence is configured — nothing is hard-coded to Fridays.
               </p>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -235,6 +236,7 @@ export default function RulesClient({ userName }: { userName: string }) {
                     <option value="biweekly">Every other week</option>
                     <option value="weekly">Weekly</option>
                     <option value="monthly">Every 4 weeks</option>
+                    <option value="per_job">Per job only (no weekly schedule)</option>
                   </select>
                 </label>
                 <label className="block text-sm">

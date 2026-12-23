@@ -136,12 +136,20 @@ export async function evaluateLicenseDues(input: {
     addDaysYmd(input.todayYmd, 14),
     90
   );
+  const cadenceLabel =
+    input.settings.report_cadence === 'weekly'
+      ? 'Weekly'
+      : input.settings.report_cadence === 'monthly'
+        ? 'Monthly'
+        : input.settings.report_cadence === 'per_job'
+          ? 'Per-job'
+          : 'Biweekly';
   for (const d of cadenceDates) {
     dues.push({
       dueDate: d,
       dueKind: 'cadence',
       projectId: null,
-      label: `Biweekly report due ${d}`
+      label: `${cadenceLabel} report due ${d}`
     });
   }
 
