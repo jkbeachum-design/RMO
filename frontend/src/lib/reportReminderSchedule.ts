@@ -137,7 +137,10 @@ export function mergeReminderSettings(
   return {
     reminder_enabled: row?.reminder_enabled === true,
     report_cadence:
-      cadence === 'weekly' || cadence === 'monthly' || cadence === 'biweekly'
+      cadence === 'weekly' ||
+      cadence === 'monthly' ||
+      cadence === 'biweekly' ||
+      cadence === 'per_job'
         ? cadence
         : DEFAULT_REPORT_CADENCE,
     report_due_weekday:

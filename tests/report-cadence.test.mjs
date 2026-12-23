@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   cadenceStepDays,
-  listCadenceDueDates
+  listCadenceDueDates,
+  mergeReminderSettings
 } from '../frontend/src/lib/reportReminderSchedule.ts';
 
 describe('report cadence (configurable, not hard-coded Fridays)', () => {
@@ -18,6 +19,16 @@ describe('report cadence (configurable, not hard-coded Fridays)', () => {
       listCadenceDueDates('2026-10-22', 'per_job', '2026-12-31', 90),
       []
     );
+  });
+
+  it('mergeReminderSettings preserves per_job (does not fall back to biweekly)', () => {
+    const merged = mergeReminderSettings({
+      reminder_enabled: true,
+      report_cadence: 'per_job',
+      report_due_weekday: 5,
+      report_anchor_date: '2026-10-22'
+    });
+    assert.equal(merged.report_cadence, 'per_job');
   });
 
   it('weekly lists dues from anchor', () => {
