@@ -10,8 +10,12 @@
 INSERT INTO public.licenses (
   license_number,
   entity_name,
+  entity_type,
   rmo_name,
+  business_address,
   classification,
+  license_issue_date,
+  license_expire_date,
   workers_comp_status,
   onboarding_step,
   onboarding_completed_at
@@ -19,8 +23,12 @@ INSERT INTO public.licenses (
 SELECT
   '1145489',
   'Imperia Roofing and Exteriors',
+  'Corporation',
   'Jonathan Beachum',
+  'TBD',
   'C-39',
+  CURRENT_DATE,
+  (CURRENT_DATE + INTERVAL '2 years')::date,
   'UNKNOWN',
   'company',
   NULL
@@ -49,7 +57,7 @@ ON CONFLICT (user_id, license_id, role) DO NOTHING;
 INSERT INTO public.qualifier_firm_associations (
   user_id, license_id, eligibility_basis, ownership_pct, associated_at, status
 )
-SELECT u.id, l.id, 'ownership_20', NULL, now(), 'ACTIVE'
+SELECT u.id, l.id, 'PRIMARY', NULL, now(), 'ACTIVE'
 FROM public.users u
 CROSS JOIN public.licenses l
 WHERE lower(u.user_email) = 'jbeachum@buildmyoffice.com'
